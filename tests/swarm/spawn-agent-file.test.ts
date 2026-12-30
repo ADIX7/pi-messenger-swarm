@@ -27,6 +27,8 @@ vi.mock('../../swarm/live-progress.js', () => ({
 
 import { spawnSubagent, clearSpawnStateForTests } from '../../swarm/spawn.js';
 
+const PARENT_MODEL = { provider: 'test-provider', id: 'test-model' };
+
 class FakeProcess extends EventEmitter {
   stdout = new EventEmitter();
   stderr = new EventEmitter();
@@ -74,7 +76,9 @@ describe('swarm spawn with agentFile', () => {
         agentFile: './my-agent.md',
         message: 'Review the auth code',
       },
-      sessionId
+      sessionId,
+      undefined,
+      PARENT_MODEL
     );
 
     const args = spawnMock.mock.calls[0][1] as string[];
@@ -106,7 +110,9 @@ describe('swarm spawn with agentFile', () => {
         agentFile: './agent.md',
         message: 'Do this specific task',
       },
-      sessionId
+      sessionId,
+      undefined,
+      PARENT_MODEL
     );
 
     const args = spawnMock.mock.calls[0][1] as string[];
@@ -130,7 +136,9 @@ describe('swarm spawn with agentFile', () => {
           agentFile: './nonexistent.md',
           message: 'Do something',
         },
-        sessionId
+        sessionId,
+        undefined,
+        PARENT_MODEL
       )
     ).toThrow();
   });
@@ -151,7 +159,9 @@ describe('swarm spawn with agentFile', () => {
         agentFile: agentFile, // Absolute path
         message: 'Do work',
       },
-      sessionId
+      sessionId,
+      undefined,
+      PARENT_MODEL
     );
 
     const args = spawnMock.mock.calls[0][1] as string[];
@@ -179,7 +189,9 @@ describe('swarm spawn with agentFile', () => {
         objective: 'Investigate the codebase',
         message: 'Find all TODO comments',
       },
-      sessionId
+      sessionId,
+      undefined,
+      PARENT_MODEL
     );
 
     // Agent file should exist immediately (before process exits)

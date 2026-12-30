@@ -27,6 +27,8 @@ vi.mock('../../swarm/live-progress.js', () => ({
 
 import { spawnSubagent, clearSpawnStateForTests } from '../../swarm/spawn.js';
 
+const PARENT_MODEL = { provider: 'test-provider', id: 'test-model' };
+
 class FakeProcess extends EventEmitter {
   stdout = new EventEmitter();
   stderr = new EventEmitter();
@@ -85,7 +87,13 @@ describe('swarm spawn skill inheritance', () => {
     const proc = new FakeProcess();
     spawnMock.mockReturnValue(proc as any);
 
-    spawnSubagent(cwd, { role: 'Tester', objective: 'Do something' }, 'test-session');
+    spawnSubagent(
+      cwd,
+      { role: 'Tester', objective: 'Do something' },
+      'test-session',
+      undefined,
+      PARENT_MODEL
+    );
 
     expect(spawnMock).toHaveBeenCalledTimes(1);
     const args = spawnMock.mock.calls[0][1] as string[];
@@ -117,7 +125,13 @@ describe('swarm spawn skill inheritance', () => {
     const proc = new FakeProcess();
     spawnMock.mockReturnValue(proc as any);
 
-    spawnSubagent(cwd, { role: 'Tester', objective: 'Do something' }, 'test-session');
+    spawnSubagent(
+      cwd,
+      { role: 'Tester', objective: 'Do something' },
+      'test-session',
+      undefined,
+      PARENT_MODEL
+    );
 
     expect(spawnMock).toHaveBeenCalledTimes(1);
     const args = spawnMock.mock.calls[0][1] as string[];
@@ -148,7 +162,13 @@ describe('swarm spawn skill inheritance', () => {
     const proc = new FakeProcess();
     spawnMock.mockReturnValue(proc as any);
 
-    spawnSubagent(cwd, { role: 'Tester', objective: 'Do something' }, 'test-session');
+    spawnSubagent(
+      cwd,
+      { role: 'Tester', objective: 'Do something' },
+      'test-session',
+      undefined,
+      PARENT_MODEL
+    );
 
     expect(spawnMock).toHaveBeenCalledTimes(1);
     const args = spawnMock.mock.calls[0][1] as string[];
@@ -173,7 +193,13 @@ describe('swarm spawn skill inheritance', () => {
     const proc = new FakeProcess();
     spawnMock.mockReturnValue(proc as any);
 
-    spawnSubagent(cwd, { role: 'Tester', objective: 'Do something' }, 'test-session');
+    spawnSubagent(
+      cwd,
+      { role: 'Tester', objective: 'Do something' },
+      'test-session',
+      undefined,
+      PARENT_MODEL
+    );
 
     expect(spawnMock).toHaveBeenCalledTimes(1);
     const args = spawnMock.mock.calls[0][1] as string[];

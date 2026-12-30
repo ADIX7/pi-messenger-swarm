@@ -62,6 +62,8 @@ Spawn a specialized subagent:
 pi-messenger-swarm spawn --role "Packaging Gap Analyst" --persona "Skeptical market researcher" "Find productization gaps in idea aggregation tools"
 ```
 
+Pin a model with `--model <provider>/<model>:<thinking>` (e.g. `--model grace/primitive-ai/Qwen4-35B-A3B-NVFP4A16:high`). Without one, the spawn uses the agent-file frontmatter `model:`, then the parent agent's recorded provider/model/thinking. If no model can be determined, the spawn fails visibly. A policy in `~/.pi/agent/pi-swarm-policy.json` (a module pointer — the policy itself lives outside this package) may allow, substitute, or deny the resolved model.
+
 ## How It Fits Together
 
 ```mermaid

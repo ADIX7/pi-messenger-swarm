@@ -54,6 +54,12 @@ export interface SpawnRequest {
   taskId?: string;
   name?: string;
   agentFile?: string; // Path to markdown file (with YAML frontmatter) to use as system prompt
+  /** pi-compatible model pattern: `provider/id`, bare id, optional `:thinking` suffix. */
+  model?: string;
+  /** Restricts `--model` lookup to one provider (pi requires `--model`). */
+  provider?: string;
+  /** Thinking level: off|minimal|low|medium|high|xhigh|max. Overrides a `:thinking` suffix. */
+  thinking?: string;
 }
 
 export interface SpawnedAgent {
@@ -62,6 +68,12 @@ export interface SpawnedAgent {
   name: string;
   role: string;
   model?: string;
+  provider?: string;
+  thinking?: string;
+  requestedModel?: string;
+  effectiveModel?: string;
+  policySource?: string;
+  denyReason?: string;
   persona?: string;
   objective: string;
   context?: string;

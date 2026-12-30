@@ -18,12 +18,21 @@ export interface AgentActivity {
   lastToolCall?: string;
 }
 
+export interface ModelIdentity {
+  /** Optional only for legacy registrations stored as a bare model id. */
+  provider?: string;
+  id: string;
+  api?: string;
+  thinkingLevel?: string;
+}
+
 export interface AgentRegistration {
   name: string;
   pid: number;
   sessionId: string;
   cwd: string;
   model: string;
+  modelIdentity?: ModelIdentity;
   startedAt: string;
   reservations?: FileReservation[];
   gitBranch?: string;
@@ -68,6 +77,7 @@ export interface MessengerState {
   channelPostHistory: AgentMailMessage[];
   seenSenders: Map<string, string>;
   model: string;
+  modelIdentity?: ModelIdentity;
   gitBranch?: string;
   spec?: string;
   scopeToFolder: boolean;

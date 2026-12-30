@@ -34,6 +34,8 @@ import {
   getAgentEventHistory,
 } from '../../swarm/spawn.js';
 
+const PARENT_MODEL = { provider: 'test-provider', id: 'test-model' };
+
 class FakeProcess extends EventEmitter {
   stdout = new EventEmitter();
   stderr = new EventEmitter();
@@ -93,7 +95,9 @@ describe('cleanupExitedSpawned with event-sourced persistence', () => {
         objective: 'Test persistence',
         name: 'PersistBot',
       },
-      sessionId
+      sessionId,
+      undefined,
+      PARENT_MODEL
     );
 
     expect(listSpawned(cwd, sessionId)).toHaveLength(1);
@@ -146,7 +150,9 @@ describe('cleanupExitedSpawned with event-sourced persistence', () => {
         objective: 'Test signal persistence',
         name: 'SigtermBot',
       },
-      sessionId
+      sessionId,
+      undefined,
+      PARENT_MODEL
     );
 
     expect(listSpawned(cwd, sessionId)).toHaveLength(1);
@@ -179,7 +185,9 @@ describe('cleanupExitedSpawned with event-sourced persistence', () => {
         objective: 'Test failure persistence',
         name: 'FailBot',
       },
-      sessionId
+      sessionId,
+      undefined,
+      PARENT_MODEL
     );
 
     // Simulate failure with non-zero exit
@@ -213,7 +221,9 @@ describe('cleanupExitedSpawned with event-sourced persistence', () => {
         objective: 'Test count 1',
         name: 'CountBot1',
       },
-      sessionId
+      sessionId,
+      undefined,
+      PARENT_MODEL
     );
 
     spawnSubagent(
@@ -223,7 +233,9 @@ describe('cleanupExitedSpawned with event-sourced persistence', () => {
         objective: 'Test count 2',
         name: 'CountBot2',
       },
-      sessionId
+      sessionId,
+      undefined,
+      PARENT_MODEL
     );
 
     expect(listSpawned(cwd, sessionId)).toHaveLength(2);
@@ -263,7 +275,9 @@ describe('cleanupExitedSpawned with event-sourced persistence', () => {
         objective: 'Test session 1',
         name: 'SessionBot1',
       },
-      session1
+      session1,
+      undefined,
+      PARENT_MODEL
     );
 
     spawnSubagent(
@@ -273,7 +287,9 @@ describe('cleanupExitedSpawned with event-sourced persistence', () => {
         objective: 'Test session 2',
         name: 'SessionBot2',
       },
-      session2
+      session2,
+      undefined,
+      PARENT_MODEL
     );
 
     // Each session should only see its own agents (running)
@@ -313,7 +329,9 @@ describe('cleanupExitedSpawned with event-sourced persistence', () => {
         objective: 'Write docs',
         name: 'DocBot',
       },
-      sessionId
+      sessionId,
+      undefined,
+      PARENT_MODEL
     );
 
     // Complete the agent
@@ -351,7 +369,9 @@ describe('cleanupExitedSpawned with event-sourced persistence', () => {
         objective: 'Test reload',
         name: 'ReloadBot',
       },
-      sessionId
+      sessionId,
+      undefined,
+      PARENT_MODEL
     );
 
     // Complete and persist
@@ -388,7 +408,9 @@ describe('cleanupExitedSpawned with event-sourced persistence', () => {
         objective: 'Test audit',
         name: 'AuditBot',
       },
-      sessionId
+      sessionId,
+      undefined,
+      PARENT_MODEL
     );
 
     // Complete the agent

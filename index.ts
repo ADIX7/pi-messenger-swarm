@@ -397,6 +397,14 @@ export default function piMessengerExtension(pi: ExtensionAPI) {
     updateStatus(ctx);
   });
 
+  pi.on('model_select', async (_event, ctx) => {
+    latestCtx = ctx;
+    // Republish the active model (provider/id/api/thinking) so the harness
+    // can inherit it when spawning subagents without an explicit model.
+    if (state.registered) store.flushActivityToRegistry(state, dirs, ctx);
+    updateStatus(ctx);
+  });
+
   pi.on('turn_end', async (event, ctx) => {
     latestCtx = ctx;
     syncContextSession(ctx);

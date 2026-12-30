@@ -27,7 +27,7 @@
  *   pi-messenger-swarm release
  *   pi-messenger-swarm set-status "debugging auth"
  *   pi-messenger-swarm rename NewName
- *   pi-messenger-swarm spawn --role Researcher "Analyze the protocol" --task-id task-1 [--persona "..."] [--agent-file path] [--objective "..."] [--context "..."] [--message-file <path>] [--force]
+ *   pi-messenger-swarm spawn --role Researcher "Analyze the protocol" --task-id task-1 [--persona "..."] [--agent-file path] [--objective "..."] [--context "..."] [--message-file <path>] [--force] [--model provider/model:thinking] [--provider name] [--thinking level]
  *   pi-messenger-swarm spawn list
  *   pi-messenger-swarm spawn history
  *   pi-messenger-swarm spawn stop <id>
@@ -482,7 +482,7 @@ Usage:
   pi-messenger-swarm task reset <id> [--cascade]
   pi-messenger-swarm task archive-done
 
-  pi-messenger-swarm spawn --role Researcher "Analyze X" --task-id <id> [--persona "..."] [--name <name>] [--agent-file <path>] [--objective "..."] [--context "..."] [--message-file <path>] [--force]
+  pi-messenger-swarm spawn --role Researcher "Analyze X" --task-id <id> [--persona "..."] [--name <name>] [--agent-file <path>] [--objective "..."] [--context "..."] [--message-file <path>] [--force] [--model provider/model:thinking] [--provider <name>] [--thinking <level>]
   pi-messenger-swarm spawn list
   pi-messenger-swarm spawn history
   pi-messenger-swarm spawn stop <id>
@@ -859,6 +859,13 @@ Environment:
         const context = extractFlag(args, 'context');
         const messageFile = extractFlag(args, 'message-file');
         const force = extractFlagBool(args, 'force');
+        const model = extractFlag(args, 'model');
+        const provider = extractFlag(args, 'provider');
+        const thinking = extractFlag(args, 'thinking');
+        if (provider && !model) {
+          process.stderr.write('Error: --provider requires --model.\n');
+          process.exit(1);
+        }
 
         // --message-file takes priority: read mission text from a file to avoid
         // shell interpolation of backticks, ${...}, and parentheses in the prompt.
@@ -894,6 +901,9 @@ Environment:
             context: context || undefined,
             message: message || undefined,
             force: force || undefined,
+            model: model || undefined,
+            provider: provider || undefined,
+            thinking: thinking || undefined,
           })
         );
       }

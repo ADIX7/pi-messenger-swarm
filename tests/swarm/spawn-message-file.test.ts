@@ -71,7 +71,7 @@ const baseState: MessengerState = {
   unreadCounts: new Map(),
   channelPostHistory: [],
   seenSenders: new Map(),
-  model: '',
+  model: 'test-model',
   gitBranch: undefined,
   spec: undefined,
   scopeToFolder: false,

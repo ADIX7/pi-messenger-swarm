@@ -123,12 +123,15 @@ pi-messenger-swarm spawn --task-id task-1 --role Debugger "Fix the race conditio
 pi-messenger-swarm spawn --agent-file agents/researcher.md "Analyze the codebase"
 pi-messenger-swarm spawn --objective "Find bugs" --context "Focus on auth" --role Auditor "Review code"
 pi-messenger-swarm spawn --message-file /tmp/mission.txt --role Researcher
+pi-messenger-swarm spawn --model grace/primitive-ai/Qwen4-35B-A3B-NVFP4A16:high --role Smoke "echo ok"
 pi-messenger-swarm spawn list
 pi-messenger-swarm spawn history
 pi-messenger-swarm spawn stop <id>
 ```
 
 > **Shell safety**: When mission text contains backticks, `${...}`, parentheses, or other shell-sensitive characters, use `--message-file <path>` instead of a positional argument. Write the prompt to a temp file first to avoid bash interpolation corrupting the mission text.
+
+**Model selection**: Pass `--model <provider>/<model>:<thinking>` to pin the subagent's model (e.g. `--model grace/primitive-ai/Qwen4-35B-A3B-NVFP4A16:high`). Without `--model`, the agent-file frontmatter `model:` is used; if that is absent too, the parent agent's provider, model, and thinking level (from its registration) are passed explicitly. If no model can be determined, the spawn fails with an error — it never silently falls back. A configured policy in `~/.pi/agent/pi-swarm-policy.json` may allow, substitute, or deny the resolved model.
 
 #### Agent file format
 
@@ -150,7 +153,7 @@ Frontmatter fields (all optional):
 | ----------- | ------------------------------------------ |
 | `role`      | Agent role label (default: `Subagent`)     |
 | `persona`   | Tone/behavior modifier                     |
-| `model`     | Default model (overridable at spawn time)  |
+| `model`     | Default model (overridable via `--model`)  |
 | `objective` | Default mission (overridable via CLI text) |
 
 If the file has no frontmatter, the entire file content is used as the system prompt with `role` defaulting to `Subagent`.

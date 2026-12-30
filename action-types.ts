@@ -45,6 +45,8 @@ export interface MessengerActionParams {
   objective?: string;
   context?: string;
   model?: string;
+  provider?: string;
+  thinking?: string;
   agentFile?: string;
   messageFile?: string;
   force?: boolean;

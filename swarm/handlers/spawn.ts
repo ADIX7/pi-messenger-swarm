@@ -1,4 +1,7 @@
 import * as fs from 'node:fs';
+import { join } from 'node:path';
+import { resolveMessengerBaseDir, readRegistrationSync } from '../../store/shared.js';
+import type { ModelIdentity } from '../../lib/types.js';
 import type { MessengerActionParams } from '../../action-types.js';
 import type { MessengerState } from '../../lib.js';
 import { displayChannelLabel, normalizeChannelId } from '../../channel.js';
@@ -51,6 +54,26 @@ export function executeSpawn(
   });
 }
 
+/**
+ * Resolve the calling agent's model identity: in-memory state first, then
+ * the registration file on disk, then the legacy `model` string (parsed by
+ * the resolver, which recovers a provider from `provider/id` when present).
+ */
+function readParentModel(cwd: string, state: MessengerState): ModelIdentity | undefined {
+  if (state.modelIdentity) return state.modelIdentity;
+  if (!state.agentName) return state.model ? { id: state.model } : undefined;
+  try {
+    const reg = readRegistrationSync(
+      join(resolveMessengerBaseDir(cwd), 'registry', `${state.agentName}.json`)
+    );
+    if (reg?.modelIdentity) return reg.modelIdentity;
+    if (reg?.model && reg.model !== 'unknown' && reg.model !== 'harness') return { id: reg.model };
+  } catch {
+    // Fall through to the in-memory model string below.
+  }
+  return state.model && state.model !== 'harness' ? { id: state.model } : undefined;
+}
+
 function spawnList(cwd: string, sessionId: string) {
   const items = listSpawned(cwd, sessionId);
   if (items.length === 0) {
@@ -65,7 +88,8 @@ function spawnList(cwd: string, sessionId: string) {
     '',
     ...items.map((agent) => {
       const tail = agent.taskId ? ` → ${agent.taskId}` : '';
-      return `- ${agent.id}: ${agent.name} (${formatRoleLabel(agent.role)}) · ${agent.status}${tail}`;
+      const model = agent.effectiveModel ? ` · ${agent.effectiveModel}` : '';
+      return `- ${agent.id}: ${agent.name} (${formatRoleLabel(agent.role)}) · ${agent.status}${model}${tail}`;
     }),
     '',
     `Use pi-messenger-swarm spawn history to see all agents including completed.`,
@@ -239,10 +263,19 @@ function spawnCreate(
       context: params.context,
       taskId: params.taskId,
       name: params.name,
+      model: params.model,
+      provider: params.provider,
+      thinking: params.thinking,
     };
 
     try {
-      const record = spawnSubagent(cwd, request, sessionId, state.currentChannel);
+      const record = spawnSubagent(
+        cwd,
+        request,
+        sessionId,
+        state.currentChannel,
+        readParentModel(cwd, state)
+      );
       const roleLabel = formatRoleLabel(record.role);
       logFeedEvent(
         cwd,
@@ -258,7 +291,16 @@ function spawnCreate(
         agent: record,
       });
     } catch (err) {
-      return result(`Error: ${err instanceof Error ? err.message : String(err)}`, {
+      const message = err instanceof Error ? err.message : String(err);
+      logFeedEvent(
+        cwd,
+        state.agentName,
+        'message',
+        undefined,
+        `spawn failed: ${message}`,
+        state.currentChannel
+      );
+      return result(`Error: ${message}`, {
         mode: 'spawn',
         error: 'spawn_failed',
       });
@@ -282,21 +324,45 @@ function spawnCreate(
     context: params.context,
     taskId: params.taskId,
     name: params.name,
+    model: params.model,
+    provider: params.provider,
+    thinking: params.thinking,
   };
 
-  const record = spawnSubagent(cwd, request, sessionId, state.currentChannel);
-  const roleLabel = formatRoleLabel(record.role);
-  logFeedEvent(
-    cwd,
-    state.agentName,
-    'message',
-    undefined,
-    `spawned ${record.name} (${roleLabel})`,
-    state.currentChannel
-  );
-
-  return result(`🚀 Spawned ${record.name} (${record.id}) as ${roleLabel}.`, {
-    mode: 'spawn',
-    agent: record,
-  });
+  try {
+    const record = spawnSubagent(
+      cwd,
+      request,
+      sessionId,
+      state.currentChannel,
+      readParentModel(cwd, state)
+    );
+    const roleLabel = formatRoleLabel(record.role);
+    logFeedEvent(
+      cwd,
+      state.agentName,
+      'message',
+      undefined,
+      `spawned ${record.name} (${roleLabel})`,
+      state.currentChannel
+    );
+    return result(`🚀 Spawned ${record.name} (${record.id}) as ${roleLabel}.`, {
+      mode: 'spawn',
+      agent: record,
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    logFeedEvent(
+      cwd,
+      state.agentName,
+      'message',
+      undefined,
+      `spawn failed: ${message}`,
+      state.currentChannel
+    );
+    return result(`Error: ${message}`, {
+      mode: 'spawn',
+      error: 'spawn_failed',
+    });
+  }
 }

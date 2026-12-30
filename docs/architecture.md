@@ -26,6 +26,10 @@ On a local filesystem, the extension and harness take the same exclusive writer 
 
 The locks are `registry/.registry.lock`, `channels/.channels.lock`, and `pi-messenger.json.lock` (next to the resolved config target). Writers wait up to five seconds and never take over a lock based on its age or PID. An abrupt exit can leave a lock behind; stop all writers before manually removing an orphaned lock. Do not run older writers against the same state during an upgrade.
 
+### Subagent model selection
+
+The pi extension publishes the active model identity (`provider`, `id`, `api`, `thinkingLevel`) into the agent's registration file (`store/registration.ts`), refreshed on `model_select`. When a subagent is spawned, the harness resolves the model in this order: CLI `--model`/`--provider`/`--thinking` > agent-file frontmatter > the parent's identity from the store (passed explicitly as `--provider`/`--model`/`--thinking`). If no model can be determined, the spawn fails with a visible error. Before `pi` is launched, `swarm/model-policy.ts` optionally applies a policy from `~/.pi/agent/pi-swarm-policy.json` — a `{ module, export, options }` pointer to a module outside this package that may allow, substitute (`use`), or deny the resolved model. Absent config means pass-through.
+
 ### `handlers/`
 
 Tool actions are split by active vs compatibility concerns:

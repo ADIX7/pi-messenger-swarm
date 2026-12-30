@@ -6,6 +6,7 @@ export type {
   AgentSession,
   AgentActivity,
   AgentRegistration,
+  ModelIdentity,
   AgentMailMessage,
   ReservationConflict,
   MessengerState,

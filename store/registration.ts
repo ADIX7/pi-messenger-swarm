@@ -5,6 +5,7 @@ import type { ExtensionContext } from '@earendil-works/pi-coding-agent';
 import type {
   AgentMailMessage,
   AgentRegistration,
+  ModelIdentity,
   FileReservation,
   Dirs,
   MessengerState,
@@ -99,6 +100,7 @@ export function register(
       const gitBranch = getGitBranch(cwd);
       const startedAt = new Date().toISOString();
       const model = getModel(ctx, 'unknown');
+      const modelIdentity = getModelIdentity(ctx);
       const registration: AgentRegistration = {
         ...(sameSession && existing.pid === pid ? existing : {}),
         name,
@@ -106,6 +108,7 @@ export function register(
         sessionId,
         cwd,
         model,
+        ...(modelIdentity ? { modelIdentity } : {}),
         startedAt,
         gitBranch,
         spec: state.spec,
@@ -119,6 +122,7 @@ export function register(
       state.registrationStartedAt = startedAt;
       state.contextSessionId = sessionId;
       state.model = model;
+      state.modelIdentity = modelIdentity;
       state.gitBranch = gitBranch;
       state.activity.lastActivityAt = startedAt;
       invalidateAgentsCache();
@@ -137,6 +141,28 @@ function getModel(ctx: ExtensionContext, fallback: string): string {
   );
 }
 
+export function getModelIdentity(ctx: ExtensionContext): ModelIdentity | undefined {
+  const model = ctx.model as { id?: string; provider?: string; api?: string } | string | undefined;
+  if (!model || typeof model === 'string') return undefined;
+  if (
+    typeof model.id !== 'string' ||
+    !model.id ||
+    typeof model.provider !== 'string' ||
+    !model.provider
+  )
+    return undefined;
+  const thinkingLevel =
+    typeof (ctx as { thinkingLevel?: unknown }).thinkingLevel === 'string'
+      ? ((ctx as { thinkingLevel?: string }).thinkingLevel as string)
+      : undefined;
+  return {
+    provider: model.provider,
+    id: model.id,
+    ...(typeof model.api === 'string' && model.api ? { api: model.api } : {}),
+    ...(thinkingLevel ? { thinkingLevel } : {}),
+  };
+}
+
 export function flushActivityToRegistry(
   state: MessengerState,
   dirs: Dirs,
@@ -144,6 +170,11 @@ export function flushActivityToRegistry(
 ): void {
   mutateOwnedRegistration(state, dirs, (reg) => {
     state.model = reg.model = getModel(ctx, reg.model);
+    const identity = getModelIdentity(ctx);
+    if (identity) {
+      state.modelIdentity = identity;
+      reg.modelIdentity = identity;
+    }
     // A periodic flush never republishes stale routing or session identity.
     reg.session = { ...state.session };
     reg.activity = { ...state.activity };
@@ -312,6 +343,7 @@ export function renameAgent(
       const gitBranch = getGitBranch(cwd);
       const startedAt = new Date().toISOString();
       const model = getModel(ctx, reg.model);
+      const modelIdentity = getModelIdentity(ctx) ?? reg.modelIdentity;
       atomicWriteFileSync(
         newPath,
         JSON.stringify(
@@ -322,6 +354,7 @@ export function renameAgent(
             gitBranch,
             startedAt,
             model,
+            ...(modelIdentity ? { modelIdentity } : {}),
             sessionId: getContextSessionId(ctx) || reg.sessionId,
             activity: { ...reg.activity, lastActivityAt: startedAt },
           },
@@ -338,6 +371,7 @@ export function renameAgent(
       state.agentName = newName;
       state.registrationStartedAt = startedAt;
       state.model = model;
+      state.modelIdentity = modelIdentity;
       state.gitBranch = gitBranch;
       state.sessionStartedAt = startedAt;
       state.activity.lastActivityAt = startedAt;

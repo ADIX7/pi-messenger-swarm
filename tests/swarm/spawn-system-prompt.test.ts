@@ -27,6 +27,8 @@ vi.mock('../../swarm/live-progress.js', () => ({
 
 import { spawnSubagent, clearSpawnStateForTests } from '../../swarm/spawn.js';
 
+const PARENT_MODEL = { provider: 'test-provider', id: 'test-model' };
+
 class FakeProcess extends EventEmitter {
   stdout = new EventEmitter();
   stderr = new EventEmitter();
@@ -72,7 +74,9 @@ describe('swarm spawn system prompt', () => {
         context: 'Focus on monetization friction and onboarding',
         name: 'RoleBot',
       },
-      sessionId
+      sessionId,
+      undefined,
+      PARENT_MODEL
     );
 
     expect(spawnMock).toHaveBeenCalledTimes(1);

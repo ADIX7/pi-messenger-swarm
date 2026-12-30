@@ -10,6 +10,13 @@ import { generateMemorableName } from '../lib.js';
 import { createProgress, parseJsonlLine, updateProgress } from './progress.js';
 import { removeLiveWorker, updateLiveWorker } from './live-progress.js';
 import type { SpawnRequest, SpawnedAgent } from './types.js';
+import type { ModelIdentity } from '../lib/types.js';
+import {
+  applyModelPolicy,
+  formatModelPattern,
+  resolveSpawnModel,
+  type ResolvedModel,
+} from './model-policy.js';
 import { formatRoleLabel } from './labels.js';
 import { loadAgentDefinition } from './agent-loader.js';
 
@@ -296,16 +303,11 @@ function discoverSkills(cwd: string): string[] {
   return skillPaths;
 }
 
-function createArgs(state: SpawnState, model?: string): string[] {
+function createArgs(state: SpawnState, model: ResolvedModel): string[] {
   const args = ['--mode', 'json', '--no-session'];
-  if (model) {
-    const slash = model.indexOf('/');
-    if (slash !== -1) {
-      args.push('--provider', model.slice(0, slash), '--model', model.slice(slash + 1));
-    } else {
-      args.push('--model', model);
-    }
-  }
+  if (model.provider) args.push('--provider', model.provider);
+  args.push('--model', model.model);
+  if (model.thinking) args.push('--thinking', model.thinking);
   args.push('--extension', EXTENSION_DIR);
 
   // Inherit non-extension skills so spawned agents can use cdp, zele, etc.
@@ -453,7 +455,8 @@ export function spawnSubagent(
   cwd: string,
   request: SpawnRequest,
   sessionId: string,
-  inheritedChannel?: string
+  inheritedChannel?: string,
+  parentModel?: ModelIdentity | null
 ): SpawnedAgent {
   const id = randomUUID().slice(0, 8);
   const name = request.name?.trim() || generateMemorableName();
@@ -463,7 +466,7 @@ export function spawnSubagent(
   let prompt: string;
   let role: string;
   let objective: string;
-  let agentFileModel: string | undefined;
+  let frontmatterModel: { model?: string; provider?: string; thinking?: string } | undefined;
 
   if (request.agentFile) {
     const filePath = path.resolve(cwd, request.agentFile);
@@ -472,7 +475,7 @@ export function spawnSubagent(
     objective = request.message || request.objective || def.objective || '';
     prompt = objective;
     role = def.role;
-    agentFileModel = def.model;
+    frontmatterModel = { model: def.model, provider: def.provider, thinking: def.thinking };
     if (def.persona && !request.persona) {
       request = { ...request, persona: def.persona };
     }
@@ -483,12 +486,35 @@ export function spawnSubagent(
     objective = request.objective || request.message || '';
   }
 
+  // Resolve the model: CLI flags > agent-file frontmatter > parent identity
+  // from the store. Then apply the configured policy (if any). Throws a
+  // visible error when no model can be determined or the policy denies it —
+  // nothing is spawned in either case.
+  const { resolved: requested, source: modelSource } = resolveSpawnModel({
+    cli: { model: request.model, provider: request.provider, thinking: request.thinking },
+    frontmatter: frontmatterModel,
+    parent: parentModel ?? undefined,
+  });
+  const { resolved: effective, policySource } = applyModelPolicy({
+    agent: name,
+    sessionId,
+    cwd,
+    requested,
+    source: modelSource,
+    parent: parentModel ?? undefined,
+  });
+
   const record: SpawnedAgent = {
     id,
     cwd,
     name,
     role,
-    model: agentFileModel,
+    model: formatModelPattern(effective),
+    provider: effective.provider,
+    thinking: effective.thinking,
+    requestedModel: formatModelPattern(requested),
+    effectiveModel: formatModelPattern(effective),
+    ...(policySource ? { policySource } : {}),
     persona: request.persona,
     objective,
     context: request.context,
@@ -529,7 +555,7 @@ export function spawnSubagent(
     stderr: '',
   };
 
-  const args = createArgs(spawnState, agentFileModel);
+  const args = createArgs(spawnState, effective);
   const promptTmpDir = (args as any)._promptTmpDir as string | null;
 
   const proc = spawn('pi', args, {
