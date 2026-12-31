@@ -2,6 +2,299 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## 0.27.0 (2026-12-31)
+
+
+### ⚠ BREAKING CHANGES
+
+* the default state root is now central per-project
+(~/.pi/agent/messenger/projects/<key>). Existing project-local
+.pi/messenger data is not migrated or read; set PI_MESSENGER_LOCAL=1
+to keep the old behavior.
+* the npm package is renamed from pi-messenger-swarm
+to @adix7/pi-messenger-swarm; install with
+pi install npm:@adix7/pi-messenger-swarm.
+* The pi_messenger tool has been removed. All actions
+are now dispatched through the pi-messenger-swarm CLI, which
+auto-spawns a long-lived HTTP harness server on first use. Models
+call pi-messenger-swarm join, pi-messenger-swarm task claim task-1,
+etc. instead of a tool invocation.
+
+Migration:
+- pi_messenger({ action: 'join' }) → pi-messenger-swarm join
+- pi_messenger({ action: 'task.claim', id: 'task-1' })
+  → pi-messenger-swarm task claim task-1
+- pi_messenger({ action: 'send', to: '#memory', message: '...' })
+  → pi-messenger-swarm send #memory '...'
+- JSON passthrough still works:
+  pi-messenger-swarm '{ "action": "join" }'
+
+New architecture:
+- harness/server.ts: long-lived Node.js HTTP server with
+  /action, /health, /quit endpoints
+- harness/cli.ts: natural subcommand CLI with auto-spawn,
+  process-tree identity resolution
+- index.ts: tool registration removed, extension manages
+  lifecycle/overlay only
+- Agent identity resolved via process tree (x-caller-pid
+  header) + disk-based registration lookup
+- Session ID bridged via .pi/messenger/session-id file
+  (extension writes at session_start, CLI forwards as
+  x-session-id header)
+- Shell wrapper at ~/.pi/agent/bin/pi-messenger-swarm
+  instead of symlink
+
+Fixes:
+- Tasks invisible in overlay: harness used empty sessionId
+  while extension used pi's real UUIDv7 session ID
+- Registration/channel sessionId patched on subsequent
+  requests when session-id file becomes available (race
+  condition guard)
+- renameAgent() used process.pid instead of callerPid in
+  harness context
+- Swarm operating protocol in subagent prompts updated from
+  JSON to CLI syntax
+- All hint strings across handlers, overlay, deliver-message
+  updated to CLI syntax
+- README.md and SKILL.md updated from pi_messenger() to CLI
+  examples
+- coverage/ added to .gitignore
+- knip.json updated with harness entry points
+* **spawn:** spawn action no longer accepts `content` parameter.
+Use `context` instead for supplementary information.
+
+- `message`/`prompt`: required mission/objective
+- `context`: optional supplementary background info
+
+This clarifies the semantics:
+- task.create: `content` = task specification
+- spawn: `message` = mission, `context` = background
+* None - all exports maintained through index re-exports
+* Remove all backwards compatibility fields and legacy actions
+
+- Delete migrations/legacy-agents.ts and store/legacy-claims.ts
+- Remove backwards compatibility fields (prd, target, type, autoWork, etc)
+- Remove legacy disabled actions (plan, work, review, sync, crew)
+- Remove deprecated overlay view state fields
+- Remove dead code: getSpawnByTask() function
+
+Features:
+- Implement progress_log field in SwarmTask type
+- Store progress events in task JSONL and replay into progress_log
+- Update getTaskProgress() to read from task state
+- Fix listSpawned() default to show only running agents
+
+Tests:
+- Add task-event-sourcing.test.ts (14 tests)
+- Add task-progress-events.test.ts (6 tests)
+- Update router.test.ts for new behavior
+
+Total: 170 tests passing
+* **storage:** Removes legacy .json channel files and feed/ directory.
+Removes migrateLegacyChannelFiles() and legacy path helpers.
+
+Updates tests and documentation to reflect new unified format.
+* Legacy spec-based claims system (claims.json/completions.json)
+has been removed. The new event-sourced session-scoped task system is now the
+only task management mechanism.
+
+Changes:
+- Remove handlers/legacy.ts (executeClaim, executeUnclaim, executeComplete, etc.)
+- Remove legacy-claims exports from store.ts
+- Remove legacy handlers export from handlers.ts
+- Update agentHasTask() to only check new session tasks
+- Update all callers (status.ts, render-detail.ts, coordination.ts) to use new API
+- Delete legacy test files
+
+The lib.ts types (ClaimEntry, AllClaims, etc.) are preserved for potential
+migration tooling but are no longer exported from main entry points.
+* **swarm:** Tasks now stored in tasks/<sessionId>.jsonl instead of
+tasks/<channel>/<id>.json. Task IDs are now per-session sequential.
+* **spawn:** spawnSubagent() now requires sessionId parameter
+
+- Remove 60-second auto-cleanup of spawned agents
+- Add event-sourced JSONL persistence (.pi/messenger/spawned/<session>.jsonl)
+- Auto-generate reusable agent files (.pi/messenger/agents/<session>/<name>-<id>.md)
+- Add session-scoping for spawned agents
+- Add getAgentEventHistory() for audit trail
+- Update all callers to pass sessionId
+- Update tests for new persistence model
+* session_switch and session_fork events removed in pi 0.65.0
+* **swarm:** The `model` parameter is removed from pi_messenger({ action: "spawn" }).
+Use agent files with frontmatter model field instead.
+* messaging is now channel-first. The `broadcast` action and `send` without `to` have been removed. Use `pi_messenger({ action: "send", to: "AgentName", message: "..." })` for DMs and `pi_messenger({ action: "send", to: "#channel", message: "..." })` for durable channel posts. Feed, task, and archive data are now stored per channel.
+* **feed:** feedScrollOffset and feedAbsoluteTopIndex replaced
+by feedLineScrollOffset in MessengerViewState
+
+Closes scroll position holding issue
+* **feed:** Removed r/shift+r keybindings for task reset operations
+* **swarm:** Previously joined agents will need to rejoin as state
+location has changed from global to project-scoped.
+* **swarm:** legacy crew source tree and crew-specific test suites are removed; internal imports must use router/action-types/swarm modules and skill path is now skills/pi-messenger-swarm.
+
+### Features
+
+* add channels command and fix spawn channel inheritance ([df49599](https://github.com/ADIX7/pi-messenger-swarm/commit/df49599d7a970d3e5b7ffbe82dd6ff27cea796e0))
+* add npm publishing support with install.mjs ([c6537b5](https://github.com/ADIX7/pi-messenger-swarm/commit/c6537b50dce3bd0de81752acf95de4707e71dab1))
+* add server version to health endpoint and CLI version mismatch warning ([a43482f](https://github.com/ADIX7/pi-messenger-swarm/commit/a43482f1ad69d5e5716867f2dc0dd3041fea8274))
+* Add skill installation and worker pi_messenger access (v0.7.1) ([71d86f3](https://github.com/ADIX7/pi-messenger-swarm/commit/71d86f3bcab8ff92d14cb75afd8f21e3f7bb7c50))
+* central per-project state dir by default; rename package to @adix7/pi-messenger-swarm ([1cdadf1](https://github.com/ADIX7/pi-messenger-swarm/commit/1cdadf17b12ef628dfd267bc7f1a197b4bcd7ece))
+* crew spawner applies agent system prompts and tool restrictions ([4a39750](https://github.com/ADIX7/pi-messenger-swarm/commit/4a397501df3debf9e330933664b8d05b9b826de5))
+* Crew task orchestration system (v0.6.0) ([907b962](https://github.com/ADIX7/pi-messenger-swarm/commit/907b962aa834cdd2da88a607b84ca94d8658ff4a))
+* **feed:** add vim-style navigation and expandable messages ([777ad87](https://github.com/ADIX7/pi-messenger-swarm/commit/777ad87ab7331c0e3f3362a9a0e876559addfbf9))
+* **feed:** implement line-based scroll position holding ([de0e915](https://github.com/ADIX7/pi-messenger-swarm/commit/de0e915264a471fa2a269b80e60058a53158aa80))
+* **feed:** implement progressive loading for feed ([58fbb7f](https://github.com/ADIX7/pi-messenger-swarm/commit/58fbb7f27eacadd5d59e110fc0b09ca473b42432))
+* **feed:** implement sparse sliding window for memory efficiency ([77bfcc9](https://github.com/ADIX7/pi-messenger-swarm/commit/77bfcc90e8b835ec1056bd21f9ad12c4723c689c))
+* generate agent file immediately on spawn ([eab9630](https://github.com/ADIX7/pi-messenger-swarm/commit/eab96303fbd7691b44854ce6d0742c42c0fe5fec))
+* hide stale named channels (>30min) from overlay and CLI default view ([1572fc8](https://github.com/ADIX7/pi-messenger-swarm/commit/1572fc83a4792112ef9e28f91cf717fdbf768de5))
+* introduce # and ## shortcuts for agent swarm management ([2593ec2](https://github.com/ADIX7/pi-messenger-swarm/commit/2593ec267f3e4d88f97672a109b25b0e351da722))
+* living chat room - presence, activity feed, stuck detection, name themes ([744f555](https://github.com/ADIX7/pi-messenger-swarm/commit/744f5555c0319a11c376306e60c90a8ad1ac4e1d))
+* notify when /messenger overlay is unavailable in non-TUI mode ([b807ab5](https://github.com/ADIX7/pi-messenger-swarm/commit/b807ab556f3561d31cde5749dc3361cdbf586718))
+* **overlay:** add 'q' keybinding to close messenger ([0355b8d](https://github.com/ADIX7/pi-messenger-swarm/commit/0355b8d230efb81db9f5140cfdd1f3fcecfd1767))
+* **overlay:** cap task list height to 7 lines ([6372fc6](https://github.com/ADIX7/pi-messenger-swarm/commit/6372fc6f21c6aae1c17926450c85d6f4a57eac3f))
+* **overlay:** discover subagent-created channels in channel cycling ([0c1c4b2](https://github.com/ADIX7/pi-messenger-swarm/commit/0c1c4b2e0570cbe96be7e8812719400f6946dea4))
+* **overlay:** dynamic multi-line chat input with auto-resizing feed ([1cdbe4b](https://github.com/ADIX7/pi-messenger-swarm/commit/1cdbe4b081055ef351c073a89dc1955ee7a35d65))
+* **overlay:** reduce overlay height by 2 rows ([518c1e3](https://github.com/ADIX7/pi-messenger-swarm/commit/518c1e3aada4950e0c171b5e754598c00e8fe769))
+* **overlay:** repurpose f toggle to swarm session list ([7be929d](https://github.com/ADIX7/pi-messenger-swarm/commit/7be929dff1537f3f86ddeb43fb37a3b8c9427d41))
+* **overlay:** session-aware channel discovery ([f0b65ec](https://github.com/ADIX7/pi-messenger-swarm/commit/f0b65ec48dcfb1a486b2c3c1f05d40725856a39f))
+* parallelism-aware planning and review prompts ([d1689ff](https://github.com/ADIX7/pi-messenger-swarm/commit/d1689ff6b75c99abe2e4c56b2f8fb3eae12ea167))
+* pi-messenger v0.4.0 - multi-agent coordination extension ([8b15dc5](https://github.com/ADIX7/pi-messenger-swarm/commit/8b15dc5ac398f4d429e60ee08df37d23f41f19c0))
+* refresh Swarm status on agent_settled ([1b17674](https://github.com/ADIX7/pi-messenger-swarm/commit/1b17674150b6b3a13f287be0660cf0382e8c5656))
+* replace tool-hoisting with CLI + harness server architecture ([8bf9259](https://github.com/ADIX7/pi-messenger-swarm/commit/8bf9259f1d6c60f30128ab7ece96f772b9b8fa98))
+* single planner agent with iterative review loop ([b4ed3f9](https://github.com/ADIX7/pi-messenger-swarm/commit/b4ed3f91a3eecbe00a17b6b7e77ed1948dfd7daa))
+* **skills:** add swarm philosophy guidance for event-driven collaboration ([4b504ef](https://github.com/ADIX7/pi-messenger-swarm/commit/4b504efa8615cc0e3b80615f2798749609db21a0))
+* **spawn:** add --agent-file, --objective, --context CLI flags ([6c577d7](https://github.com/ADIX7/pi-messenger-swarm/commit/6c577d77a387398f8ff794c6edffccb220dcec46))
+* **spawn:** add --model/--provider/--thinking with policy enforcement ([662f3c3](https://github.com/ADIX7/pi-messenger-swarm/commit/662f3c36641d9cbb8edf968f1283bc71157de823))
+* **spawn:** add agentFile parameter to spawn tool registration ([e67df89](https://github.com/ADIX7/pi-messenger-swarm/commit/e67df89cf6c9879e53e0f5c101daa7341e481d2c))
+* **spawn:** allow agents to persist for council and interactive workflows ([b5d5a6b](https://github.com/ADIX7/pi-messenger-swarm/commit/b5d5a6b6c18115bc7208bff5d3450b7b4ee8ff43))
+* **spawn:** persist spawned agents to disk with event-sourced JSONL ([c8695cf](https://github.com/ADIX7/pi-messenger-swarm/commit/c8695cf6fa94060cb418528e337e61be050171d5))
+* **spawn:** rename content to context for spawn action ([18c8fb7](https://github.com/ADIX7/pi-messenger-swarm/commit/18c8fb7f7c6dabbb4af2bc2353e1e98f956c7be7))
+* swarm coordination for spec-based parallel task execution ([3683278](https://github.com/ADIX7/pi-messenger-swarm/commit/368327848182c8ae5ccbf31c36aa961d68edacd6))
+* **swarm:** add agentFile support for markdown-based agent definitions ([0efbd6a](https://github.com/ADIX7/pi-messenger-swarm/commit/0efbd6a11358fbcd1f34ba07acca9e8806916e9d))
+* **swarm:** add ambiguity clarification clause to swarm protocol ([ca94cdb](https://github.com/ADIX7/pi-messenger-swarm/commit/ca94cdbc1c6dfb9261cd47a6f7a878670cd0669f))
+* **swarm:** add explicit end-turn instruction to spawn response ([62dbdc6](https://github.com/ADIX7/pi-messenger-swarm/commit/62dbdc678c15788b75b44722a8c3af7d4d24e744))
+* **swarm:** add file-based locking with await using support ([dcf9184](https://github.com/ADIX7/pi-messenger-swarm/commit/dcf91844e70c979faeb6c9261846e91888d0d2da))
+* **swarm:** add mental model guidance for async agent interaction ([6d5c001](https://github.com/ADIX7/pi-messenger-swarm/commit/6d5c00137efdfb8903171ae992bd9fcba96bfaee))
+* **swarm:** add role-based system prompt for spawned agents ([e020703](https://github.com/ADIX7/pi-messenger-swarm/commit/e020703da8e25fe34d8173c74caf9ae2cca1715e))
+* **swarm:** add stale task claim reconciliation for crashed agents ([9cf9af9](https://github.com/ADIX7/pi-messenger-swarm/commit/9cf9af9a21b114a369630e583d9f46ae0ec15c7f))
+* **swarm:** add task stalled query for stalled task visibility ([3f96e8c](https://github.com/ADIX7/pi-messenger-swarm/commit/3f96e8cf96956c42a843c6de58bf34a9f50dbbcc))
+* **swarm:** detect dead subagents and enforce concurrency limits ([b9e2d01](https://github.com/ADIX7/pi-messenger-swarm/commit/b9e2d01c4f01e359a8026fdd9c317c48a6dbb9a0))
+* **swarm:** display model in agent overlay detail view ([8a55150](https://github.com/ADIX7/pi-messenger-swarm/commit/8a55150f1077d6a2b303647c4fdeff432f6b173f))
+* **swarm:** fallback to default model when invalid model specified ([4c3bf07](https://github.com/ADIX7/pi-messenger-swarm/commit/4c3bf07963dc7b13d664bde923e9fdc625dfea44))
+* **swarm:** filter running agents by default, add spawn.history and messaging warnings ([0fb1a9e](https://github.com/ADIX7/pi-messenger-swarm/commit/0fb1a9e90a0472456677dbc349c5ebabe70a191c))
+* **swarm:** inherit non-extension skills in spawned agents ([945642b](https://github.com/ADIX7/pi-messenger-swarm/commit/945642bfcded2601783e1a1ce235abecb12ce597))
+* **swarm:** instruct subagents to poll channel feed for messages ([bc29516](https://github.com/ADIX7/pi-messenger-swarm/commit/bc29516502b6232567340883ab830d08876183bd))
+* **swarm:** kill idle subagents 10 min after agent_end ([19ba26a](https://github.com/ADIX7/pi-messenger-swarm/commit/19ba26a3e0fa6e0fa5da7da79c801e7fc463109a))
+* **swarm:** make spawned agents long-running with self-termination ([0f9cf01](https://github.com/ADIX7/pi-messenger-swarm/commit/0f9cf018ea55f998863f70aeac54386e37de4ac2)), closes [#7](https://github.com/ADIX7/pi-messenger-swarm/issues/7)
+* **swarm:** pivot messenger to swarm-first orchestration ([5686cac](https://github.com/ADIX7/pi-messenger-swarm/commit/5686cacb4cb5281aa2774eb2b445231e37f73b29))
+* **swarm:** remove 10 message budget limit ([8fb476c](https://github.com/ADIX7/pi-messenger-swarm/commit/8fb476c9ffbc444a1fc9fb833b718f3b0f0c4f9e))
+* **swarm:** remove model parameter from spawn api ([e2bafc2](https://github.com/ADIX7/pi-messenger-swarm/commit/e2bafc21ffe46cab271d21472c6718cd72aaae8c))
+* **swarm:** revert RPC to JSON, fix identity model and channel discovery ([50330d5](https://github.com/ADIX7/pi-messenger-swarm/commit/50330d5329fcb375751d935101be555782aacc70))
+* **swarm:** spawn subagents in RPC mode with push message delivery ([5de9d97](https://github.com/ADIX7/pi-messenger-swarm/commit/5de9d97e1a8a5e578f5dd36d55e57badfb64e76d))
+* test suite, graceful shutdown, runtime config, live progress ([38b4652](https://github.com/ADIX7/pi-messenger-swarm/commit/38b4652091d585cb186ca6435d1a7f273f3502c2))
+* v0.12.0 — overlay redesign, advisory deps, legacy routing removal ([830842b](https://github.com/ADIX7/pi-messenger-swarm/commit/830842bbc5f035372cc993e5880dae6e19e96652))
+
+
+### Bug Fixes
+
+* adapt execute signature to pi v0.51.0 ([813e270](https://github.com/ADIX7/pi-messenger-swarm/commit/813e27093c30d190dd873b62edd302aeb5d679da))
+* Add proper box borders to overlay components ([ffb0b81](https://github.com/ADIX7/pi-messenger-swarm/commit/ffb0b81e823ef683a38444d1e7f262d3001f3fd3))
+* auto-restart harness server on version mismatch ([dfb593a](https://github.com/ADIX7/pi-messenger-swarm/commit/dfb593a44ab5364a33e7c61d88a7253bcfb10868))
+* **build:** tolerate missing dev hooks during packaging ([5b7974e](https://github.com/ADIX7/pi-messenger-swarm/commit/5b7974e056a311585a27c2306913764d6c7d746f))
+* **ci:** allow esbuild build script required by vite toolchain ([09f7de7](https://github.com/ADIX7/pi-messenger-swarm/commit/09f7de7e9949fc0b87fac893b71865cb5108a01c))
+* **ci:** merge minimumReleaseAgeExclude entries per package ([137418b](https://github.com/ADIX7/pi-messenger-swarm/commit/137418baa7cede074bb3c5015ad25abc8dd4b8d1))
+* **ci:** update pnpm lockfile and supply-chain policy for pi 0.87.0 ([9454627](https://github.com/ADIX7/pi-messenger-swarm/commit/9454627906b3ff6ad6a76b87fb6a1109af3baa8c))
+* **crew:** respect crew.models config override for agent models ([47b3f25](https://github.com/ADIX7/pi-messenger-swarm/commit/47b3f25445e351d0b3360b9cc89069de83c48c37))
+* **deps:** migrate pi-coding-agent namespace from [@mariozechner](https://github.com/mariozechner) to [@earendil-works](https://github.com/earendil-works) ([28963eb](https://github.com/ADIX7/pi-messenger-swarm/commit/28963ebae2dae4b54e88bc3fe58b725a5292e749))
+* **deps:** supply-chain hardening ([a7fd772](https://github.com/ADIX7/pi-messenger-swarm/commit/a7fd77226457255c46e3d311c711be90e24272b0))
+* **deps:** sync package-lock.json with [@earendil-works](https://github.com/earendil-works) namespace ([0991cc4](https://github.com/ADIX7/pi-messenger-swarm/commit/0991cc4c56b8eb8faf2616ea7a9e7936dc227040))
+* **feed:** sanitize multiline previews to prevent overlay layout breakage ([d3fa74f](https://github.com/ADIX7/pi-messenger-swarm/commit/d3fa74fdc304e213789db2a3d013e7592eb8bdb0))
+* **harness,overlay:** resolve cwd from PI_MESSENGER_DIR, reset feed on channel switch ([6d30b8f](https://github.com/ADIX7/pi-messenger-swarm/commit/6d30b8faf4a841e2d379c8ab3db9ae8d28d21fa7))
+* **harness:** pass project cwd explicitly as PI_MESSENGER_CWD ([4c2388b](https://github.com/ADIX7/pi-messenger-swarm/commit/4c2388bd38fd7ca2196993b3be34445ac262eb78))
+* **harness:** resolve cwd from registration, not process.cwd() ([68354e3](https://github.com/ADIX7/pi-messenger-swarm/commit/68354e3539b8d4af130e677107dcf44afb3cb591))
+* hide other sessions' channels from overlay by default ([0bcd9e2](https://github.com/ADIX7/pi-messenger-swarm/commit/0bcd9e2a611c9a416343d44ad06f850b7317d069))
+* include node types in build tsconfig ([90b07c8](https://github.com/ADIX7/pi-messenger-swarm/commit/90b07c892e70b52ca738db09aed2ddfbfcedbc2c))
+* **index:** resolve ctx is not defined error at extension load ([701a078](https://github.com/ADIX7/pi-messenger-swarm/commit/701a078b7126d532295b084285b7a37ff96444d6))
+* isolate channels per pi session and prevent PI_MESSENGER_CHANNEL leaks ([83bb951](https://github.com/ADIX7/pi-messenger-swarm/commit/83bb951277c15669d01a0bfd82238592ebf2b581))
+* make simple-git-hooks postinstall resilient to --omit=dev ([f091737](https://github.com/ADIX7/pi-messenger-swarm/commit/f091737f1c25032f1704d5bc8939a51b053962c0))
+* only consume #mention input when the target exists ([15c178c](https://github.com/ADIX7/pi-messenger-swarm/commit/15c178c4762ee42495b973ead8d2ca0507c6ba08))
+* **overlay:** auto-switch to subagent channels and align harness dirs ([cf065b7](https://github.com/ADIX7/pi-messenger-swarm/commit/cf065b7c546c2924a9d67445c4ae3571a63a633f))
+* **overlay:** cancel pendingG state on all key presses ([f29e16c](https://github.com/ADIX7/pi-messenger-swarm/commit/f29e16c9a4ff532a90935078cc16fab96dbf93d0))
+* **overlay:** clarify task progress icon in status bar ([bed6b3e](https://github.com/ADIX7/pi-messenger-swarm/commit/bed6b3e23f7b5a8f6015247dce2f30dc5a4a1abd))
+* **overlay:** dim entire status bar line when no swarm tasks ([d21f5c3](https://github.com/ADIX7/pi-messenger-swarm/commit/d21f5c35ceb54984bdf4947375acbe8320b0b0f4))
+* **overlay:** filter discovered channels to active only ([13698e6](https://github.com/ADIX7/pi-messenger-swarm/commit/13698e68a48aa80addf0d4a28f147857b14d3e40))
+* **overlay:** hide stale named channels from other sessions ([91f4907](https://github.com/ADIX7/pi-messenger-swarm/commit/91f4907faead30a28a9fd733a622c8e1d8398f7a))
+* **overlay:** improve feed controls and task archiving UX ([c93bbea](https://github.com/ADIX7/pi-messenger-swarm/commit/c93bbea8f4cff06e594045772558d2b8bcbfd189))
+* **overlay:** preserve feed position on live updates ([a15851d](https://github.com/ADIX7/pi-messenger-swarm/commit/a15851d7462d3de6044d2a713176a96263a2474d))
+* **overlay:** reclaim unused list space for feed viewport ([770be9e](https://github.com/ADIX7/pi-messenger-swarm/commit/770be9efc496802ec24dbe62d71b0ecfbc2ba070))
+* **overlay:** remove q keybinding to prevent accidental actions ([d4172d2](https://github.com/ADIX7/pi-messenger-swarm/commit/d4172d2fbee332a2c14c27e8a8b2e30abc88f4b6))
+* **overlay:** remove stop and claim buttons from user TUI ([7d90f90](https://github.com/ADIX7/pi-messenger-swarm/commit/7d90f904a9857823cc3116267d884ae61693d7f8))
+* **overlay:** show completed agents in swarm list ([69a1d5d](https://github.com/ADIX7/pi-messenger-swarm/commit/69a1d5dfa53de8504120653ef703723a56529a9f))
+* **overlay:** streamline swarm detail and expose full system prompt ([870742d](https://github.com/ADIX7/pi-messenger-swarm/commit/870742d45eb4ebe0e82ba4e9eabe8072c0473fae))
+* **overlay:** trigger re-render when live workers change ([f8d25ea](https://github.com/ADIX7/pi-messenger-swarm/commit/f8d25eac28a8ae131d3201919e6734608e01e534))
+* **overlay:** update task detail view for event-sourced tasks ([c9e13bf](https://github.com/ADIX7/pi-messenger-swarm/commit/c9e13bf69435a400e0f04c6c2782386383e9293d))
+* **overlay:** use channel sessionId for loading spawned agents ([4b660cc](https://github.com/ADIX7/pi-messenger-swarm/commit/4b660cc29597afd32455ef18a89918c73076f9c6))
+* **overlay:** use listSpawnedHistory for swarm navigation ([4fe14dc](https://github.com/ADIX7/pi-messenger-swarm/commit/4fe14dc03f55b4eaec8593e22d61bcd41ee2da63))
+* Pass --extension to spawned workers for pi_messenger access ([057ba6e](https://github.com/ADIX7/pi-messenger-swarm/commit/057ba6e0678e4e3b98367e778735131410e752ce))
+* preserve coordinator channel context across harness restarts ([7763df3](https://github.com/ADIX7/pi-messenger-swarm/commit/7763df3cf566cc2f133a18e634f54003ad3c64c4))
+* preserve spawned agents across harness server restarts ([7b6015a](https://github.com/ADIX7/pi-messenger-swarm/commit/7b6015aba27d6b0b7b8978a7c3c88c1c26510cc2))
+* prevent PI_MESSENGER_CHANNEL from polluting harness server env ([2c2b925](https://github.com/ADIX7/pi-messenger-swarm/commit/2c2b925c7bbaad54d21b57b2c056d95100cf4648))
+* prevent subagent session-id overwrite and misattribution ([5754869](https://github.com/ADIX7/pi-messenger-swarm/commit/57548696fa56969fe0209796bb1245356910d03e))
+* remove call to deleted processAllPendingMessages function ([e853bba](https://github.com/ADIX7/pi-messenger-swarm/commit/e853bbae7b5e72dd3c3ddcd1bea4b8bf7c8e99fe))
+* resolve channel sessions from PI_MESSENGER_DIR ([240ac55](https://github.com/ADIX7/pi-messenger-swarm/commit/240ac55000771251fc11e1c28820dcc89d3e084c)), closes [#8](https://github.com/ADIX7/pi-messenger-swarm/issues/8)
+* resolve project root so harness always uses the same .pi/messenger/ ([31ddeb4](https://github.com/ADIX7/pi-messenger-swarm/commit/31ddeb4c3db95b22d4711bde17b93a0ab10c4ee7))
+* resolve source-load fallback errors and prefer compiled CLI ([66c1f49](https://github.com/ADIX7/pi-messenger-swarm/commit/66c1f491b8aaa7642a569db6b9591335a8dc323a))
+* resolve type errors and restore deleted handler functions ([f627fc5](https://github.com/ADIX7/pi-messenger-swarm/commit/f627fc51b271075bdda1b0abc5085d7f34bfa95d))
+* resolve TypeScript errors and add missing dependencies ([48b23ad](https://github.com/ADIX7/pi-messenger-swarm/commit/48b23ad7b27fb0ecfe1822b8a7a88f389dd32383))
+* serialize shared messenger state writes ([99f2fc9](https://github.com/ADIX7/pi-messenger-swarm/commit/99f2fc93b0eccd8a05e158dce0aca3205bfe4bc2))
+* shell alias uses npx tsx for CLI instead of nonexistent cli.js ([27b20ee](https://github.com/ADIX7/pi-messenger-swarm/commit/27b20ee9b01897a1c3971c3055d2769db4794f53))
+* shell interpolation on spawn, per-request project resolution, soft restart ([25d2ace](https://github.com/ADIX7/pi-messenger-swarm/commit/25d2ace083a70a7de3f95dbb3929b12378681efa))
+* **spawn:** always append swarm operating protocol to agent system prompt ([82e0630](https://github.com/ADIX7/pi-messenger-swarm/commit/82e0630de523acc1e8794fbfe6475be509b23e61))
+* **spawn:** cleanup agents killed by signals after exit ([88e9c5b](https://github.com/ADIX7/pi-messenger-swarm/commit/88e9c5be7002ec98c8ba721feea7e48c49c99887))
+* split provider/model into separate CLI flags for worker spawn ([a62cb5a](https://github.com/ADIX7/pi-messenger-swarm/commit/a62cb5acf651d9b42f05663d9ab28be65b998d73))
+* **status:** format task summary label in messenger status ([ed5fa31](https://github.com/ADIX7/pi-messenger-swarm/commit/ed5fa318d1f262fe6d89425dc182234a850e73e1))
+* subagent channel inheritance and identity isolation ([e571d2a](https://github.com/ADIX7/pi-messenger-swarm/commit/e571d2ad738024cb7c634a2250301d1e1a7e4fe9))
+* support pi 0.87.0 ([0e13378](https://github.com/ADIX7/pi-messenger-swarm/commit/0e13378b0e5ca06faf36cb287e151676fc906a04))
+* support Pi 0.99.0 ([3f34497](https://github.com/ADIX7/pi-messenger-swarm/commit/3f34497c0a5932cb652e1f966811ab78dc228398))
+* support Pi 1.0.0 ([f4d02f6](https://github.com/ADIX7/pi-messenger-swarm/commit/f4d02f6a714fdaca4609e6584b21d57fd159d88d))
+* support pi 1.1.0 ([1a5f8c7](https://github.com/ADIX7/pi-messenger-swarm/commit/1a5f8c70ee29d707721afb9a35d9f74040bb0f09))
+* support pi 1.2.0 ([faba40c](https://github.com/ADIX7/pi-messenger-swarm/commit/faba40c1f91bd9fc474366799f9311a4480a67cd))
+* support pi 1.3.0 ([8b35663](https://github.com/ADIX7/pi-messenger-swarm/commit/8b35663f96037a0b988600ac256b51a2cff6cacf))
+* support pi 1.5.0 ([9224c28](https://github.com/ADIX7/pi-messenger-swarm/commit/9224c2833e748b8a46f4ed1e31a4fc55e32d079f))
+* **swarm:** allow spawn with agentFile only, no message required ([8ed3ad5](https://github.com/ADIX7/pi-messenger-swarm/commit/8ed3ad5e43b68341b1e625b3278f838e10529983))
+* **swarm:** cascade shutdown from main agent to spawned RPC subagents ([504dbb7](https://github.com/ADIX7/pi-messenger-swarm/commit/504dbb733d8454b428ed76b281f8489e00beb6d1))
+* **swarm:** escape multiline YAML values in agent file frontmatter ([7c1b99d](https://github.com/ADIX7/pi-messenger-swarm/commit/7c1b99dcac262af4a524ea57dad6971979033b3d))
+* **swarm:** humanize role labels in UI and system prompts ([41a74d9](https://github.com/ADIX7/pi-messenger-swarm/commit/41a74d9cd2ea8238c22156f173556a8a4c844567))
+* **swarm:** make project-scoped isolation the default ([11ace61](https://github.com/ADIX7/pi-messenger-swarm/commit/11ace61cfe678e535b094bf451440736e5c17b86))
+* **swarm:** prevent parent agent from hoarding delegated tasks ([934c44a](https://github.com/ADIX7/pi-messenger-swarm/commit/934c44adfb9c83adc3b574a2aeae8f238246fac7))
+* **swarm:** prevent unbound spawns and preserve CLI-joined named channels in overlay ([87b0347](https://github.com/ADIX7/pi-messenger-swarm/commit/87b03477c23ed79f7c2238f22b03e80fa49b4d73))
+* **swarm:** prevent zombie agents and make output discoverable ([84f5ebe](https://github.com/ADIX7/pi-messenger-swarm/commit/84f5ebeebcdc3b7843fa9f2ae08edac464b9162b))
+* **swarm:** re-add --no-session to prevent session spam ([a612928](https://github.com/ADIX7/pi-messenger-swarm/commit/a61292844994056664f095109c3285d4f93d8a1e))
+* **swarm:** remove yaml dependency, use simple frontmatter parser ([ef74ee2](https://github.com/ADIX7/pi-messenger-swarm/commit/ef74ee233a901029ab84a7894a27207abf25893b))
+* **swarm:** restore auto-cleanup of stale task claims in getTasks ([b789e5a](https://github.com/ADIX7/pi-messenger-swarm/commit/b789e5afd5bbfe1dfb828df635267c0fb6b954d4))
+* **swarm:** show all agents by default in overlay and spawn.list ([d741b5d](https://github.com/ADIX7/pi-messenger-swarm/commit/d741b5d6038ec0387f76125e65aab903834b65e1))
+* **swarm:** unclaim tasks when agents leave to prevent indefinite locks ([c3da6a6](https://github.com/ADIX7/pi-messenger-swarm/commit/c3da6a6a1821488b2afe02888950fee690e41185))
+* **swarm:** use channel sessionId consistently for storage ([f64ddc7](https://github.com/ADIX7/pi-messenger-swarm/commit/f64ddc7b9cd61208c49b726d35b811b67d20a008))
+* **swarm:** use listSpawnedHistory for status counts ([03007ab](https://github.com/ADIX7/pi-messenger-swarm/commit/03007abd9040a624cee38ba5878cb1dace07549c))
+* **swarm:** use listSpawnedHistory in session shutdown to unclaim all spawned agent tasks ([212cd05](https://github.com/ADIX7/pi-messenger-swarm/commit/212cd052e2f558f9f1f0b39c9d04b35c204e2c3c))
+* sync channel from disk before opening overlay ([7a2d60e](https://github.com/ADIX7/pi-messenger-swarm/commit/7a2d60e428030ade30c157f59ee1df6c6f0935fa))
+* sync channel state from disk so CLI changes appear in overlay and status bar ([b590770](https://github.com/ADIX7/pi-messenger-swarm/commit/b5907708ba24bfa7d4532f7e47ad98a2f2ee19ad))
+* sync package-lock.json with package.json ([8f8f7bd](https://github.com/ADIX7/pi-messenger-swarm/commit/8f8f7bda284963267e1ad30d184a6be816ba1734))
+* sync package-lock.json with package.json for CI ([946c676](https://github.com/ADIX7/pi-messenger-swarm/commit/946c676e42b42dc64227ca12206ed9caad7f381f))
+* **tui:** bound custom renderer output ([6fe429a](https://github.com/ADIX7/pi-messenger-swarm/commit/6fe429a4b74ae276a621bb72910d7926fb6b3104))
+* update remaining overlays and tests for event-sourced tasks ([cbe646f](https://github.com/ADIX7/pi-messenger-swarm/commit/cbe646f509638286d6439253fd135ad635e831f3))
+* use getAgentDir instead of hardcoded ~/.pi/agent ([45dbc79](https://github.com/ADIX7/pi-messenger-swarm/commit/45dbc79ce7d0a1ae6db176ae9e96aefcc2cc2fab))
+
+
+* make messenger channel-first and session-aware ([0c6f22d](https://github.com/ADIX7/pi-messenger-swarm/commit/0c6f22dd08720b9e943af1b740c3fa83eb8f2715))
+* migrate session events to new API ([2e478c9](https://github.com/ADIX7/pi-messenger-swarm/commit/2e478c9d7be47b1f0b88de4743dde4e80e44770e))
+* modularize large handler and store modules ([1e6c1d5](https://github.com/ADIX7/pi-messenger-swarm/commit/1e6c1d53932543af7f2518e3ccf51605549db4d5))
+* purge legacy code and implement progress log event sourcing ([159d32f](https://github.com/ADIX7/pi-messenger-swarm/commit/159d32f6446c794fda1de04c499df184b9e98f6f))
+* remove legacy claims system and update all callers ([dfaeee0](https://github.com/ADIX7/pi-messenger-swarm/commit/dfaeee0a3025b1d06e29c13ec0ad13105d11f5f8))
+* **storage:** merge channel metadata and feed into unified jsonl ([8dc5817](https://github.com/ADIX7/pi-messenger-swarm/commit/8dc58175e5d21f7587440b47ac94bf444dba66ab))
+* **swarm:** event-source tasks and consolidate agent storage ([c8b947e](https://github.com/ADIX7/pi-messenger-swarm/commit/c8b947e0d1977a5d33752797ec9897563144b0d9))
+* **swarm:** remove legacy crew architecture and rename modules ([334a8cb](https://github.com/ADIX7/pi-messenger-swarm/commit/334a8cb7150ffccc5f192ce54792632efcf5d291))
+
 ## 0.26.9
 
 - Pin Pi SDK development dependencies to 1.3.0 while retaining wildcard host peers; verify real manifest loading, lifecycle and native/bundled Pi hosts offline.
