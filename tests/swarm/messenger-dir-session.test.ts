@@ -7,6 +7,7 @@
  *
  * Regression for https://github.com/monotykamary/pi-messenger-swarm/issues/8
  */
+import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -21,7 +22,12 @@ import {
 import * as taskStore from '../../swarm/task-store.js';
 import { executeTaskAction } from '../../swarm/task-actions.js';
 
-const ENV_KEYS = ['PI_MESSENGER_DIR', 'PI_MESSENGER_GLOBAL', 'PI_CODING_AGENT_DIR'] as const;
+const ENV_KEYS = [
+  'PI_MESSENGER_DIR',
+  'PI_MESSENGER_LOCAL',
+  'PI_MESSENGER_GLOBAL',
+  'PI_CODING_AGENT_DIR',
+] as const;
 const savedEnv: Record<string, string | undefined> = {};
 const roots = new Set<string>();
 
@@ -65,8 +71,38 @@ afterEach(() => {
   roots.clear();
 });
 
+function expectedKey(cwd: string): string {
+  const abs = path.resolve(cwd);
+  const name = path.basename(abs) || 'root';
+  const hash = createHash('sha256').update(abs).digest('hex').slice(0, 8);
+  return `${name}-${hash}`;
+}
+
 describe('resolveMessengerBaseDir', () => {
-  it('defaults to the project-scoped <cwd>/.pi/messenger', () => {
+  it('defaults to the central per-project directory under the agent dir', () => {
+    const agentDir = tempDir('agent');
+    process.env.PI_CODING_AGENT_DIR = agentDir;
+    const cwd = tempDir('project');
+    expect(resolveMessengerBaseDir(cwd)).toBe(
+      path.join(agentDir, 'messenger', 'projects', expectedKey(cwd))
+    );
+  });
+
+  it('namespaces different projects separately under the central directory', () => {
+    const agentDir = tempDir('agent');
+    process.env.PI_CODING_AGENT_DIR = agentDir;
+    const projectA = tempDir('project-a');
+    const projectB = tempDir('project-b');
+    const baseA = resolveMessengerBaseDir(projectA);
+    const baseB = resolveMessengerBaseDir(projectB);
+    expect(baseA).not.toBe(baseB);
+    expect(baseA).toBe(path.join(agentDir, 'messenger', 'projects', expectedKey(projectA)));
+    // Stable across repeated resolution.
+    expect(resolveMessengerBaseDir(projectA)).toBe(baseA);
+  });
+
+  it('uses the project-scoped <cwd>/.pi/messenger when PI_MESSENGER_LOCAL=1', () => {
+    process.env.PI_MESSENGER_LOCAL = '1';
     expect(resolveMessengerBaseDir('/some/project')).toBe(
       path.join('/some/project', '.pi', 'messenger')
     );
@@ -79,9 +115,10 @@ describe('resolveMessengerBaseDir', () => {
     expect(resolveMessengerBaseDir('/some/project')).toBe(path.join(agentDir, 'messenger'));
   });
 
-  it('prefers PI_MESSENGER_DIR over global and project-scoped modes', () => {
+  it('prefers PI_MESSENGER_DIR over local, global, and central modes', () => {
     const custom = tempDir('custom');
     process.env.PI_MESSENGER_DIR = custom;
+    process.env.PI_MESSENGER_LOCAL = '1';
     process.env.PI_MESSENGER_GLOBAL = '1';
     expect(resolveMessengerBaseDir('/some/project')).toBe(custom);
   });
@@ -119,7 +156,7 @@ describe('channel session lookup with PI_MESSENGER_DIR', () => {
     expect(res.task?.claimed_by).toBe('Child');
   });
 
-  it('still finds headers in the project-scoped location', () => {
+  it('ignores the project-scoped location when PI_MESSENGER_DIR is set', () => {
     const custom = tempDir('custom');
     const cwd = tempDir('project');
     process.env.PI_MESSENGER_DIR = custom;
@@ -128,12 +165,14 @@ describe('channel session lookup with PI_MESSENGER_DIR', () => {
       'project-session'
     );
 
-    expect(getProjectChannelSessionId(cwd, channel.id)).toBe('project-session');
+    // No backward compatibility: only the configured root is read.
+    expect(getProjectChannelSessionId(cwd, channel.id)).toBeNull();
   });
 });
 
-describe('channel session lookup without overrides', () => {
-  it('keeps the project-scoped default behaviour', () => {
+describe('channel session lookup with PI_MESSENGER_LOCAL=1', () => {
+  it('keeps the project-scoped behaviour', () => {
+    process.env.PI_MESSENGER_LOCAL = '1';
     const cwd = tempDir('project');
     const channel = ensureSessionChannel(
       dirsFor(path.join(cwd, '.pi', 'messenger')),

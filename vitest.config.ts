@@ -4,6 +4,13 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['tests/**/*.test.ts'],
+    env: {
+      // The default state root is now central per-project
+      // (~/.pi/agent/messenger/projects/<key>). Most tests are written
+      // against the project-local layout (<cwd>/.pi/messenger), so pin them
+      // to it. Dedicated central-mode tests unset this per-test.
+      PI_MESSENGER_LOCAL: '1',
+    },
     clearMocks: true,
     restoreMocks: true,
     // The extension graph transitively loads @earendil-works/pi-coding-agent

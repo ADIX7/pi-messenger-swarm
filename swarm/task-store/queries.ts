@@ -5,6 +5,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { isProcessAlive } from '../../lib.js';
 import { logFeedEvent } from '../../feed/index.js';
+import { resolveMessengerBaseDir } from '../../store/shared.js';
 
 // Throttled cleanup tracking per cwd+sessionId
 const lastCleanupTime = new Map<string, number>();
@@ -24,7 +25,7 @@ export function _resetCleanupThrottle(cwd?: string, sessionId?: string): void {
  * Returns: true (active), false (crashed/dead), null (unknown/no registry)
  */
 function isAgentActive(cwd: string, agentName: string): boolean | null {
-  const regPath = path.join(cwd, '.pi', 'messenger', 'registry', `${agentName}.json`);
+  const regPath = path.join(resolveMessengerBaseDir(cwd), 'registry', `${agentName}.json`);
   if (!fs.existsSync(regPath)) return null;
 
   try {
@@ -41,7 +42,7 @@ function isAgentActive(cwd: string, agentName: string): boolean | null {
  * Returns the number of claims that were cleaned up.
  */
 function cleanupStaleTaskClaims(cwd: string, sessionId: string): number {
-  const registryDir = path.join(cwd, '.pi', 'messenger', 'registry');
+  const registryDir = path.join(resolveMessengerBaseDir(cwd), 'registry');
   if (!fs.existsSync(registryDir)) return 0;
 
   // Use replayTasks directly instead of getTasks to avoid triggering cleanup recursively

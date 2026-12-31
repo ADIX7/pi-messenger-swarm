@@ -1,5 +1,6 @@
 import * as fs from 'node:fs';
 import { atomicWriteFileSync } from '../../persistence.js';
+import { resolveMessengerBaseDir } from '../../store/shared.js';
 import * as path from 'node:path';
 
 function ensureDir(dir: string): void {
@@ -8,12 +9,12 @@ function ensureDir(dir: string): void {
 
 export function getTasksJsonlPath(cwd: string, sessionId: string): string {
   const safeSessionId = sessionId.replace(/[^\w.-]/g, '_');
-  return path.join(cwd, '.pi', 'messenger', 'tasks', `${safeSessionId}.jsonl`);
+  return path.join(resolveMessengerBaseDir(cwd), 'tasks', `${safeSessionId}.jsonl`);
 }
 
 export function getTaskSpecsDir(cwd: string, sessionId: string): string {
   const safeSessionId = sessionId.replace(/[^\w.-]/g, '_');
-  return path.join(cwd, '.pi', 'messenger', 'tasks', safeSessionId);
+  return path.join(resolveMessengerBaseDir(cwd), 'tasks', safeSessionId);
 }
 
 export function taskSpecPath(cwd: string, sessionId: string, taskId: string): string {

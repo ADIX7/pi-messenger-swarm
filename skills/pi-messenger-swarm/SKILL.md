@@ -15,7 +15,7 @@ The CLI auto-spawns a long-lived HTTP server (the **harness**) on first use. Eve
 
 ## Setup
 
-If installed globally (`npm install -g pi-messenger-swarm`), the `pi-messenger-swarm` command is on your PATH. Otherwise, the extension installs a shell wrapper script at `~/.pi/agent/bin/pi-messenger-swarm` which pi adds to PATH automatically — no manual setup needed.
+If installed globally (`npm install -g @adix7/pi-messenger-swarm`), the `pi-messenger-swarm` command is on your PATH. Otherwise, the extension installs a shell wrapper script at `~/.pi/agent/bin/pi-messenger-swarm` which pi adds to PATH automatically — no manual setup needed.
 
 Agent identity is resolved by the CLI using the `PI_AGENT_NAME` environment variable (set by the parent on spawn). The CLI sends this to the harness server, which matches it against registrations on disk. If `PI_AGENT_NAME` is not set (e.g., human terminal), the CLI falls back to walking the process tree to find the parent `pi` process PID.
 
@@ -237,10 +237,12 @@ Agents are instructed to write all findings into `task progress` and `task done`
 
 ## Storage layout
 
-Swarm data is **project-scoped by default** (isolated per project):
+Swarm data lives in a **central directory, namespaced per project** (isolated
+per project): `~/.pi/agent/messenger/projects/<basename>-<hash>/`, where
+`<hash>` is derived from the project's absolute path:
 
 ```
-.pi/messenger/
+~/.pi/agent/messenger/projects/<key>/
 ├── channels/
 │   └── <channel>.jsonl       # Metadata header (line 1) + feed events
 ├── tasks/                    # Task event JSONL (per session)
@@ -255,6 +257,9 @@ Swarm data is **project-scoped by default** (isolated per project):
 ```bash
 # Custom directory
 PI_MESSENGER_DIR=/path/to/dir pi
+
+# Project-local .pi/messenger/ inside the project (old default)
+PI_MESSENGER_LOCAL=1 pi
 
 # Legacy global mode (all projects share state - not recommended)
 PI_MESSENGER_GLOBAL=1 pi

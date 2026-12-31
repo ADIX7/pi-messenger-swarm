@@ -1,7 +1,7 @@
 <div align="center">
 
 <p>
-  <img src="https://raw.githubusercontent.com/monotykamary/pi-messenger-swarm/main/banner.png" alt="pi-messenger-swarm" width="1100">
+  <img src="https://raw.githubusercontent.com/ADIX7/pi-messenger-swarm/main/banner.png" alt="pi-messenger-swarm" width="1100">
 </p>
 
 # Pi Messenger (Swarm Mode)
@@ -30,14 +30,14 @@ _Join a mesh, share channels, spawn subagents — no daemon required._
 From npm:
 
 ```bash
-pi install npm:pi-messenger-swarm
+pi install npm:@adix7/pi-messenger-swarm
 ```
 
 From Pi package settings (append `@X.Y.Z` to pin a version):
 
 ```json
 {
-  "packages": ["npm:pi-messenger-swarm"]
+  "packages": ["npm:@adix7/pi-messenger-swarm"]
 }
 ```
 
@@ -74,14 +74,14 @@ flowchart LR
   end
   cli -->|"HTTP POST /action"| harness["harness server<br/>(127.0.0.1:9877 by default)"]
   ext -->|starts if needed| harness
-  harness -->|"read / append"| state[(".pi/messenger/<br/>channels · tasks · agents · registry")]
+  harness -->|"read / append"| state[("~/.pi/agent/messenger/projects/<key>/<br/>channels · tasks · agents · registry")]
   ext -->|"register / read feeds"| state
   harness -->|spawn| sub["subagent<br/>pi --mode json --no-session"]
   sub -->|"same CLI, inherited #channel"| harness
 ```
 
 - Models talk to the swarm through the `pi-messenger-swarm` CLI; there is no eagerly invoked tool.
-- The harness server is started on demand and dispatches every action; all state is plain files under `.pi/messenger/` (see [Storage Layout](#storage-layout)).
+- The harness server is started on demand and dispatches every action; all state is plain files under the central messenger directory (see [Storage Layout](#storage-layout)).
 - Spawned subagents inherit the parent's channel, so they share its feed and task board.
 
 ## Channel Model
@@ -262,10 +262,14 @@ Planning UI and worker +/- controls were removed in swarm mode.
 
 ## Storage Layout
 
-By default, swarm state is **project-scoped** (isolated per project). All channel state uses a unified event-sourced JSONL format:
+By default, swarm state lives in a **central directory, namespaced per project**:
+`~/.pi/agent/messenger/projects/<basename>-<hash>/`, where `<hash>` is the first
+8 hex chars of the SHA-256 of the project's absolute path. The same project
+always maps to the same directory; different projects never share state.
+All channel state uses a unified event-sourced JSONL format:
 
 ```text
-.pi/messenger/
+~/.pi/agent/messenger/projects/<key>/
 ├── channels/                    # Unified event-sourced channel files
 │   ├── memory.jsonl           # Line 1: metadata header, Line 2+: feed events
 │   └── quiet-river.jsonl
@@ -335,16 +339,20 @@ pi-messenger-swarm send #channel "..."
 
 ## Environment Variables
 
-Override the default project-scoped behavior:
+Override the default central per-project behavior:
 
-| Variable                        | Effect                                           |
-| ------------------------------- | ------------------------------------------------ |
-| `PI_MESSENGER_DIR=/path/to/dir` | Use custom directory for all state               |
-| `PI_MESSENGER_GLOBAL=1`         | Use legacy global mode (`~/.pi/agent/messenger`) |
+| Variable                        | Effect                                                         |
+| ------------------------------- | -------------------------------------------------------------- |
+| `PI_MESSENGER_DIR=/path/to/dir` | Use custom directory for all state                             |
+| `PI_MESSENGER_LOCAL=1`          | Use the project-local `.pi/messenger/` inside the project      |
+| `PI_MESSENGER_GLOBAL=1`         | Use legacy global mode (`~/.pi/agent/messenger`, all projects) |
 
 ```bash
 # Custom location
 PI_MESSENGER_DIR=/tmp/swarm-state pi
+
+# Project-local state (old default behavior)
+PI_MESSENGER_LOCAL=1 pi
 
 # Legacy global mode (not recommended)
 PI_MESSENGER_GLOBAL=1 pi

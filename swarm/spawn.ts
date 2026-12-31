@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { getAgentDir } from '@earendil-works/pi-coding-agent';
 import { generateMemorableName } from '../lib.js';
+import { resolveMessengerBaseDir } from '../store/shared.js';
 import { createProgress, parseJsonlLine, updateProgress } from './progress.js';
 import { removeLiveWorker, updateLiveWorker } from './live-progress.js';
 import type { SpawnRequest, SpawnedAgent } from './types.js';
@@ -56,12 +57,12 @@ interface SpawnEvent {
 
 function getAgentEventsJsonlPath(cwd: string, sessionId: string): string {
   const safeSessionId = sessionId.replace(/[^\w.-]/g, '_');
-  return path.join(cwd, '.pi', 'messenger', 'agents', `${safeSessionId}.jsonl`);
+  return path.join(resolveMessengerBaseDir(cwd), 'agents', `${safeSessionId}.jsonl`);
 }
 
 function getAgentDefinitionsDir(cwd: string, sessionId: string): string {
   const safeSessionId = sessionId.replace(/[^\w.-]/g, '_');
-  return path.join(cwd, '.pi', 'messenger', 'agents', safeSessionId);
+  return path.join(resolveMessengerBaseDir(cwd), 'agents', safeSessionId);
 }
 
 function agentFilePath(cwd: string, sessionId: string, name: string, id: string): string {

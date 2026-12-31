@@ -51,6 +51,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as http from 'node:http';
+import { resolveMessengerBaseDir } from '../messenger-dir.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -180,7 +181,7 @@ function findCallerPid(): number | undefined {
 function readRegistrationName(): string | undefined {
   try {
     const projectRoot = resolveProjectRoot(process.cwd());
-    const registryDir = path.join(projectRoot, '.pi', 'messenger', 'registry');
+    const registryDir = path.join(resolveMessengerBaseDir(projectRoot), 'registry');
     if (!fs.existsSync(registryDir)) return undefined;
 
     const callerPid = findCallerPid();
@@ -235,7 +236,7 @@ function readRegistrationName(): string | undefined {
 function readSessionIdFromFile(): string | undefined {
   try {
     const projectRoot = resolveProjectRoot(process.cwd());
-    const sessionFilePath = path.join(projectRoot, '.pi', 'messenger', 'session-id');
+    const sessionFilePath = path.join(resolveMessengerBaseDir(projectRoot), 'session-id');
     if (fs.existsSync(sessionFilePath)) {
       const id = fs.readFileSync(sessionFilePath, 'utf-8').trim();
       if (id) return id;
@@ -331,20 +332,19 @@ async function startServer(): Promise<boolean> {
   // environment makes every subsequent request resolve to that channel,
   // regardless of which agent actually issued the request.
   //
-  // Similarly, always explicitly set PI_MESSENGER_CWD and PI_MESSENGER_DIR
-  // to the project root (the nearest .git/ or .pi/ ancestor). Without this,
-  // if the CLI runs from a subdirectory like dist/, the harness server would
-  // use dist/.pi/messenger/ instead of the project's root .pi/messenger/.
+  // Similarly, always explicitly set PI_MESSENGER_CWD to the project root
+  // (the nearest .git/ or .pi/ ancestor). Without this, if the CLI runs from
+  // a subdirectory like dist/, the harness server would resolve state for
+  // dist/ instead of the project root. The state root itself is resolved by
+  // the server via resolveMessengerBaseDir (central per-project by default).
   const projectRoot = resolveProjectRoot(process.cwd());
-  const projectMessengerDir = path.join(projectRoot, '.pi', 'messenger');
 
   const env: Record<string, string> = {};
-  for (const key of ['PI_MESSENGER_GLOBAL'] as const) {
+  for (const key of ['PI_MESSENGER_GLOBAL', 'PI_MESSENGER_LOCAL'] as const) {
     if (process.env[key]) env[key] = process.env[key]!;
   }
   // Always override: pin to project root, not the CLI's cwd
   env.PI_MESSENGER_CWD = projectRoot;
-  env.PI_MESSENGER_DIR = projectMessengerDir;
   // Explicit env vars take precedence if set (e.g., by the extension)
   if (process.env.PI_MESSENGER_DIR) env.PI_MESSENGER_DIR = process.env.PI_MESSENGER_DIR;
   if (process.env.PI_MESSENGER_CWD) env.PI_MESSENGER_CWD = process.env.PI_MESSENGER_CWD;

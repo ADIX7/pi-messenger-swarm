@@ -2,6 +2,7 @@ import * as fs from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import type { Dirs } from '../lib.js';
+import { resolveMessengerBaseDir } from '../messenger-dir.js';
 
 /**
  * Returns true if the registry directory exists and contains at least one .json file.
@@ -46,7 +47,7 @@ export async function syncDirsFromServer(
       const serverDataDir =
         body.dataDir ??
         (body.cwd && resolve(body.cwd) === resolve(process.cwd())
-          ? join(body.cwd, '.pi', 'messenger')
+          ? resolveMessengerBaseDir(body.cwd)
           : undefined);
       if (serverDataDir && serverDataDir !== dirsToSync.base) {
         dirsToSync.base = serverDataDir;
