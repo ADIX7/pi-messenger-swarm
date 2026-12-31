@@ -31,8 +31,10 @@ import * as store from './store.js';
 import {
   getContextSessionId,
   getEffectiveSessionId,
+  normalizeCwd,
   resolveMessengerBaseDir,
 } from './store/shared.js';
+import { writeSessionIdentity, clearSessionIdentity } from './store/session-identity.js';
 import { syncChannelStateFromDisk } from './store/agents.js';
 import { MessengerOverlay, type OverlayCallbacks } from './overlay/component.js';
 import { MessengerConfigOverlay } from './overlay/config-overlay.js';
@@ -341,6 +343,24 @@ export default function piMessengerExtension(pi: ExtensionAPI) {
       }
     }
 
+    // Publish this session's model identity (provider/id/api/thinking) so the
+    // harness can inherit it when spawning subagents — including sessions
+    // that never join the mesh. Best effort: never blocks session start.
+    function publishSessionIdentity(ctx: ExtensionContext): void {
+      try {
+        const identity = store.getModelIdentity(ctx);
+        if (!identity) return;
+        writeSessionIdentity(dirs, {
+          pid: process.pid,
+          cwd: normalizeCwd(ctx.cwd ?? process.cwd()),
+          modelIdentity: identity,
+          startedAt: new Date().toISOString(),
+        });
+      } catch {
+        // Best effort
+      }
+    }
+
     // Install the CLI wrapper so all child bash processes
     // can find and use pi-messenger-swarm.
     installShellAlias();
@@ -352,19 +372,21 @@ export default function piMessengerExtension(pi: ExtensionAPI) {
     // the model needs it for CLI actions regardless.
     if (!process.env.PI_SWARM_SPAWNED) {
       harnessServer.start();
-      // Sync the extension's dirs to the running server's dataDir so that
-      // direct filesystem reads (e.g. # autocomplete candidates) always use
-      // the same registry as the harness server.
-      //
-      // Background: the harness server is a singleton process that may have
-      // been started by a different pi session with a different working
-      // directory or PI_MESSENGER_DIR.  The extension computes its own
-      // dirs at startup from process.cwd(), which may not match the server's
-      // dataDir — causing getActiveAgents() to read an empty (or wrong)
-      // registry and silently return no peers for autocomplete.
-      // Best-effort: errors are absorbed inside syncDirsFromServer.
-      void syncDirsFromServer(dirs);
     }
+    // Sync the extension's dirs to the running server's dataDir so that
+    // direct filesystem reads (e.g. # autocomplete candidates) always use
+    // the same registry as the harness server, and so the published session
+    // identity lands where the harness reads it — spawned subagents rely on
+    // this too, for nested spawns through the registry-sessions lookup.
+    //
+    // Background: the harness server is a singleton process that may have
+    // been started by a different pi session with a different working
+    // directory or PI_MESSENGER_DIR.  The extension computes its own
+    // dirs at startup from process.cwd(), which may not match the server's
+    // dataDir — causing getActiveAgents() to read an empty (or wrong)
+    // registry and silently return no peers for autocomplete.
+    // Best-effort: errors are absorbed inside syncDirsFromServer.
+    void syncDirsFromServer(dirs).then(() => publishSessionIdentity(ctx));
 
     if (!shouldAutoRegister) {
       return;
@@ -402,6 +424,19 @@ export default function piMessengerExtension(pi: ExtensionAPI) {
     // Republish the active model (provider/id/api/thinking) so the harness
     // can inherit it when spawning subagents without an explicit model.
     if (state.registered) store.flushActivityToRegistry(state, dirs, ctx);
+    try {
+      const identity = store.getModelIdentity(ctx);
+      if (identity) {
+        writeSessionIdentity(dirs, {
+          pid: process.pid,
+          cwd: normalizeCwd(ctx.cwd ?? process.cwd()),
+          modelIdentity: identity,
+          startedAt: new Date().toISOString(),
+        });
+      }
+    } catch {
+      // Best effort
+    }
     updateStatus(ctx);
   });
 
@@ -430,6 +465,7 @@ export default function piMessengerExtension(pi: ExtensionAPI) {
 
   pi.on('session_shutdown', async () => {
     const cwd = process.cwd();
+    clearSessionIdentity(dirs, process.pid);
     stopAllSpawned(cwd); // In-process safety net for extension-spawned agents
     stopStatusHeartbeat();
     // Do NOT send /quit to the harness server on session shutdown.

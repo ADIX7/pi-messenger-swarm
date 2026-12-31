@@ -21,6 +21,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { join } from 'node:path';
 import * as fs from 'node:fs';
 import { readRegistrationSync } from '../store/shared.js';
+import { readSessionIdentity } from '../store/session-identity.js';
 import { patchRegistrationSessionId } from '../store/registration.js';
 import { fileURLToPath } from 'node:url';
 import type {
@@ -345,6 +346,12 @@ function resolveAgentState(
   }
 
   const owner = registered ? regs.find((reg) => reg.name === resolvedName) : undefined;
+  // The caller's own session identity (written by the pi extension on
+  // session_start / model_select, keyed by the real caller PID) is the most
+  // trustworthy model source: a matched registration may be stale or belong
+  // to a different process. Fall back to the registration's identity.
+  const callerIdentity = readSessionIdentity(dirs, callerPid)?.modelIdentity;
+  const modelIdentity = callerIdentity ?? owner?.modelIdentity;
   return {
     state: {
       agentName: resolvedName,
@@ -355,6 +362,7 @@ function resolveAgentState(
       channelPostHistory: [],
       seenSenders: new Map(),
       model: '',
+      ...(modelIdentity ? { modelIdentity } : {}),
       gitBranch,
       spec: undefined,
       scopeToFolder: configForCwd(resolvedCwd).scopeToFolder,
