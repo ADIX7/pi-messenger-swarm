@@ -4,6 +4,10 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['tests/**/*.test.ts'],
+    // Pin PI_CODING_AGENT_DIR to the committed tests/agent-dir so tests never
+    // read live config (~/.pi/agent) — see vitest.setup.ts and
+    // tests/agent-dir/README.md.
+    setupFiles: ['./vitest.setup.ts'],
     env: {
       // The default state root is now central per-project
       // (~/.pi/agent/messenger/projects/<key>). Most tests are written
