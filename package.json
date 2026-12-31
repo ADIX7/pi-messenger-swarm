@@ -28,6 +28,9 @@
   "bin": {
     "pi-messenger-swarm": "dist/harness/cli.js"
   },
+  "publishConfig": {
+    "access": "public"
+  },
   "files": [
     "*.ts",
     "*.mjs",
